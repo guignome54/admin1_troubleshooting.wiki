@@ -2,73 +2,76 @@
 
 ### Ifconfig
 La commande `ifconfig` affiche des informations sur les interfaces réseau de votre système, telles que les adresses IP, les adresses MAC, et d'autres paramètres. Cela peut être utile pour vérifier si l'interface réseau de votre machine a l'adresse IP correcte et si elle fonctionne correctement.
+![image](https://github.com/user-attachments/assets/557c147f-cd92-4efe-9ba4-2bb35ed51093)
+
 
 ### Ping
 La commande `ping` est utilisée pour vérifier la connectivité entre l'hôte local et une adresse IP distante. Dans le contexte du dépannage DNS, `ping` peut être utilisé pour vérifier si une machine distante est accessible via son adresse IP ou si l'hôte a accès à Internet. `Ping` utilise l'adresse IP directe, pas le nom de domaine.
+![image](https://github.com/user-attachments/assets/a871caef-b1ac-4c0a-bfc7-8500ee40f94b)
 
 ### Dig
 La commande `dig` permet d'interroger les serveurs DNS pour obtenir des informations sur les enregistrements DNS d'un domaine spécifique. Cela peut être très utile pour diagnostiquer des problèmes liés à la résolution de noms.
 
 ### Wireshark
 Cette application permet d'analyser les paquets envoyés sur le réseau et de lire leur contenu. Cela facilite la détection d'erreurs dans les protocoles applicatifs. J'ai utilisé Wireshark pour analyser les informations transmises par le serveur DHCP au client1 et remarquer qu'il n'y avait pas l'adresse IP du serveur DNS.
+![image](https://github.com/user-attachments/assets/554aded3-5fa2-45a2-8de0-428a1e270134)
 
 ---
 
-## Situation 1
+#DNS situation 1
 
-### Collecte des Symptômes
-Après avoir lancé la simulation et activé les services DHCP et DNS, j'ai effectué un test de connectivité Internet avec le client1 en utilisant la commande `ping` avec l'adresse IP `8.8.8.8`. Une fois cette étape réussie, j'ai entrepris un second test de connectivité en utilisant la commande `ping` avec une URL (`www.google.com`), ce qui oblige le client à passer par le serveur DNS pour vérifier son bon fonctionnement. Malheureusement, ce dernier test a échoué, indiquant un problème lié au DNS.
+##Identification du problème
 
-```bash
-ping 8.8.8.8
-ping www.google.com
-Pour déterminer à quel serveur DNS le client1 est connecté, j'ai examiné le fichier /etc/resolv.conf. Une observation attentive a révélé qu'aucun serveur DNS n'avait été attribué, suggérant que le serveur DHCP n'avait pas fourni cette information.
+ping 8.8.8 : OK
+ping www.google.com : NO
+ping 192.168.0.3 : OK
+ping soa.woodytoys.lab : NO
+NO : Temporary failure in name resolution
 
-Description du Problème
-Pour analyser le problème relatif au DNS, j'ai utilisé Wireshark pour vérifier si le serveur DHCP transmettait toutes les informations réseau nécessaires lorsqu'un client sollicitait une adresse IP, notamment l'adresse IP du serveur DNS. J'ai lancé une capture du réseau à l'aide de Wireshark et renouvelé la demande d'adresse IP auprès du serveur DHCP en utilisant les commandes dhclient -r puis dhclient. L'analyse des données capturées avec Wireshark a révélé que le serveur DHCP ne transmettait aucune information relative au DNS.
+Au vu des résultats obtenus je pense que le problème est un problème soit au niveau du soa ou du resolver.
 
-Proposition de Solution
-Pour résoudre ce problème, il suffit d'ajouter la ligne suivante : option domain-name-servers 192.168.0.1; dans le fichier /etc/dhcp/dhcpd.conf, au niveau des informations fournies par le serveur. Cette ligne de code indique que l'IP du serveur DNS sur le réseau est 192.168.0.1. Après cela, nous avons redémarré la machine DHCP et effectué un nouveau ping depuis le client-1 vers www.google.com, et celui-ci a abouti.
+##Collecte des symptomes
 
-bash
-ping www.google.com
-Situation 2
-Collecte des Symptômes
-Après le démarrage de la simulation et des services DHCP, DNS, et SOA, j'ai effectué un test rapide avec le client1 pour confirmer sa connexion à Internet et vérifier le bon fonctionnement du serveur DNS en utilisant la commande ping avec l'adresse IP www.google.com. Par la suite, le client a signalé une difficulté d'accès au site intranet de l'entreprise. Pour vérifier cette situation, j'ai effectué un ping vers le site www.formation.lab, et il semble qu'il y ait effectivement un problème de résolution pour cette URL spécifique.
+dig www.woodytoys.lab sur un host, on ne recoit pas d'ip donc c'est un problème de dns.
+![image](https://github.com/user-attachments/assets/07b48ac7-10bd-4cca-b64a-8afaaa55ce77)
 
-Description du Problème
-Il est évident que le DNS ne fournit pas l'adresse IP correcte, donnant l'impression qu'il n'est pas configuré pour la zone formation.lab. En théorie, cette zone devrait aiguiller la requête vers le SOA, qui détermine quelle adresse IP doit être renvoyée en réponse. Cependant, le comportement actuel du DNS suggère qu'il peut y avoir une configuration incorrecte ou une absence de liaison adéquate entre le serveur DNS et la zone SOA pour la résolution de noms dans la zone formation.lab.
+Sur wireshark on constate que lorsqu'on performe le dig ci-dessus on reçcoit un refused. Ce qui veut dire que notre résolveur refuse et donc il faut voir dans la configuration de celui-ci.
+![image](https://github.com/user-attachments/assets/79323c28-cfd1-44f7-af00-d778f628e73c)
 
-Proposition de Solution
-Pour remédier à ce problème, il est nécessaire de modifier la configuration du serveur DNS pour inclure la zone formation.lab. Cela permettra de diriger les requêtes vers le serveur SOA, assurant ainsi un traitement adéquat de la demande et la fourniture de la bonne adresse IP sollicitée. La modification doit être apportée dans le fichier /etc/bind/named.conf, en ajoutant le code suivant qui spécifie que toute requête vers cette zone doit être redirigée vers le SOA, dont l'adresse est 192.168.0.2 :
+log du resolveur : 
+![image](https://github.com/user-attachments/assets/ccc5c6c3-b52c-4073-99a1-b05e3b7beca0)
+On constate qu'on reçoit un denied (allow-quiery did not match). Il faut donc aller regarder notre allow-query/recursion dans le fichier de logs  de celui-ci.
 
-bash
-zone "formation.lab" {
-    type master;
-    file "/etc/bind/db.formation.lab";
-};
-Une fois cela fait, on peut relancer le serveur DNS avec la commande named -g, puis refaire un ping avec le client vers l’intranet. On remarque alors que la connexion se passe bien et on peut le vérifier aussi avec la commande nslookup qui nous renvoie bien l'adresse IP du serveur www.
+##Erreur 
 
-bash
-ping www.formation.lab
-nslookup www.formation.lab
-Situation 3
-Collecte des Symptômes
-Suite au démarrage de la simulation et à l'activation des services DHCP et DNS, lors de la tentative de mise en route du serveur SOA, il est apparu que la zone formation.lab n'a pas pu s'initialiser correctement. Ce constat suggère un problème potentiel lié à la configuration ou au fonctionnement du serveur SOA dans le contexte de la zone formation.lab.
+On peut constater que notre allow-recursion permet au réseau 192.168.1.0 d'accéder au réseau. Cependant, notre réseau est le réseau 192.168.0.0.
+![image](https://github.com/user-attachments/assets/e84b05bb-2b00-423d-b75c-2a79dcc74a39)
 
-Description du Problème
-J'ai examiné le fichier contenant la zone dans /etc/bind/formation.lab. Après analyse, j'ai remarqué quelques petites erreurs. La première était l'absence de point à la fin du domaine. Ce point est crucial pour indiquer à la zone que le domaine est terminé. La deuxième erreur était à la ligne @ IN MX 10 mail, il est important de préciser le nom complet du domaine donc, la ligne doit être modifiée par ceci: @ IN MX 10 mail.formation.lab..
+##Solution
 
-Proposition de Solution
-Après avoir corrigé ces erreurs dans le fichier, on peut relancer le SOA grâce à la commande named -g et constater qu'il démarre correctement.
+Il faut donc remplacer 192.168.1.0 par 192.168.0.0 pour avoir un resolver fonctionnel. Une fois cette étape faite, on peut constater que notre client peut accéder à notre site sans aucun problème.
+![image](https://github.com/user-attachments/assets/4fc456a8-2a86-4e37-a83c-d9e61aac809d)
 
-On peut aussi vérifier grâce à la commande nslookup effectuée sur le client et grâce à un ping pour vérifier la connectivité.
+#DNS situation 2
 
-bash
-nslookup www.formation.lab
-ping www.formation.lab
+##Identification du problème
+ping 8.8.8.8 : OK
+ping www.google.com : OK
+ping 192.168.0.5 : OK
+ping mail.woodytoys.lab : NO
 
-N'oubliez pas d'ajouter les images correspondantes aux endroits indiqués par `image`. Vous pouvez les insérer en utilisant la syntaxe suivante pour les images en Markdown :
+On peut déduire que le problème vient surement du coté du réseau local woodytoys car tout fonctionne bien, on peut ping vers l'extérieur mais seulement le ping sur un nom de domaine interne ne fonctionne pas. Ou c'est peut être un problème au niveau du résolveur.
 
-```markdown
-![Description de l'image](chemin/ve
+##Collecte des symptômes
+dig mail.woodytoys.lab, on peut constater qu'il y a un problème au niveau du domaine name et on peut également voir que mail.woodytoys.lab n'a pas d'adresse ip ou de correspondance.
+![image](https://github.com/user-attachments/assets/76ef9a1d-1f6a-43b4-882d-caa965be8460)
+On peut également constater que le resolver nous indique des erreurs et qu'il n'arrive pas a résoudre le réseau mail.woodytoys.lab.
+![image](https://github.com/user-attachments/assets/c9217ab0-9e69-47bc-820a-98cc721e7597)
+
+##Erreur
+
+On peut voir que dans le listen-on du soa il manque l'ip 192.168.0.3 ce qui veut dire que le soa ne peut pas prendre les requete envoyée par le résolveur.
+![image](https://github.com/user-attachments/assets/1fe3002a-80bd-4a68-859e-f10209fd6c00)
+
+##Solution 
+Il faut ajouter 192.168.0.3 dans le listen-on pour permettre au soa d'écouter le resolver et donc de répondre au demande
