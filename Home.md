@@ -18,9 +18,9 @@ Cette application permet d'analyser les paquets envoyés sur le réseau et de li
 
 ---
 
-#DNS situation 1
+# DNS situation 1
 
-##Identification du problème
+## Identification du problème
 
 ping 8.8.8 : OK
 ping www.google.com : NO
@@ -30,7 +30,7 @@ NO : Temporary failure in name resolution
 
 Au vu des résultats obtenus je pense que le problème est un problème soit au niveau du soa ou du resolver.
 
-##Collecte des symptomes
+## Collecte des symptomes
 
 dig www.woodytoys.lab sur un host, on ne recoit pas d'ip donc c'est un problème de dns.
 ![image](https://github.com/user-attachments/assets/07b48ac7-10bd-4cca-b64a-8afaaa55ce77)
@@ -42,19 +42,19 @@ log du resolveur :
 ![image](https://github.com/user-attachments/assets/ccc5c6c3-b52c-4073-99a1-b05e3b7beca0)
 On constate qu'on reçoit un denied (allow-quiery did not match). Il faut donc aller regarder notre allow-query/recursion dans le fichier de logs  de celui-ci.
 
-##Erreur 
+## Erreur 
 
 On peut constater que notre allow-recursion permet au réseau 192.168.1.0 d'accéder au réseau. Cependant, notre réseau est le réseau 192.168.0.0.
 ![image](https://github.com/user-attachments/assets/e84b05bb-2b00-423d-b75c-2a79dcc74a39)
 
-##Solution
+## Solution
 
 Il faut donc remplacer 192.168.1.0 par 192.168.0.0 pour avoir un resolver fonctionnel. Une fois cette étape faite, on peut constater que notre client peut accéder à notre site sans aucun problème.
 ![image](https://github.com/user-attachments/assets/4fc456a8-2a86-4e37-a83c-d9e61aac809d)
 
-#DNS situation 2
+# DNS situation 2
 
-##Identification du problème
+## Identification du problème
 ping 8.8.8.8 : OK
 ping www.google.com : OK
 ping 192.168.0.5 : OK
@@ -62,16 +62,17 @@ ping mail.woodytoys.lab : NO
 
 On peut déduire que le problème vient surement du coté du réseau local woodytoys car tout fonctionne bien, on peut ping vers l'extérieur mais seulement le ping sur un nom de domaine interne ne fonctionne pas. Ou c'est peut être un problème au niveau du résolveur.
 
-##Collecte des symptômes
+## Collecte des symptômes
 dig mail.woodytoys.lab, on peut constater qu'il y a un problème au niveau du domaine name et on peut également voir que mail.woodytoys.lab n'a pas d'adresse ip ou de correspondance.
 ![image](https://github.com/user-attachments/assets/76ef9a1d-1f6a-43b4-882d-caa965be8460)
 On peut également constater que le resolver nous indique des erreurs et qu'il n'arrive pas a résoudre le réseau mail.woodytoys.lab.
 ![image](https://github.com/user-attachments/assets/c9217ab0-9e69-47bc-820a-98cc721e7597)
 
-##Erreur
+## Erreur
 
 On peut voir que dans le listen-on du soa il manque l'ip 192.168.0.3 ce qui veut dire que le soa ne peut pas prendre les requete envoyée par le résolveur.
 ![image](https://github.com/user-attachments/assets/1fe3002a-80bd-4a68-859e-f10209fd6c00)
 
-##Solution 
-Il faut ajouter 192.168.0.3 dans le listen-on pour permettre au soa d'écouter le resolver et donc de répondre au demande
+## Solution 
+Il faut ajouter 192.168.0.3 dans le listen-on pour permettre au soa d'écouter le resolver et donc de répondre au demande.
+![image](https://github.com/user-attachments/assets/7d05075b-4b9d-4394-aea6-ab30a60bd161)
