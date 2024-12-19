@@ -76,3 +76,37 @@ On peut voir que dans le listen-on du soa il manque l'ip 192.168.0.3 ce qui veut
 ## Solution 
 Il faut ajouter 192.168.0.3 dans le listen-on pour permettre au soa d'écouter le resolver et donc de répondre au demande.
 ![image](https://github.com/user-attachments/assets/7d05075b-4b9d-4394-aea6-ab30a60bd161)
+
+# Situation 3
+
+## Identification du problème
+ping 8.8.8.8 : OK
+ping www.google.com : OK
+ping mail.woodytoys.lab : NO
+name or service not known
+On peut remarquer qu'il n'y a aucun problème pour accéder à l'extérieur et les machines internes sont accessibles. Cependant, on ne peut pas y avoir accès via leur domaine. Ce qui veut dire que ca peut être à cause d'un problème DNS venant du resolver ou du soa.
+
+## Collecte des symptômes
+le dig depuis le host ne fonctionne pas : 
+![image](https://github.com/user-attachments/assets/6480ece1-47a5-4b5e-961c-095c3d6b565d)
+
+le dig depuis le resolver ne fonctionne pas :
+![image](https://github.com/user-attachments/assets/0cffb86f-c745-451e-9200-3a60b804948c)
+
+Le dig depuis le soa fonctionne : 
+![image](https://github.com/user-attachments/assets/0993e463-53f7-47a5-83cb-ee76c5623a70)
+
+Ce qui veut dire qu'on a un problème de connection entre le resolver et le soa mais pas de problème de résolutions.
+
+## Erreur
+
+On peut constater qu'il manque un forward du resolver vers le SOA ce qui empêche le réseau d'accéder au site. Le fichier named.conf du resolver ne contient pas la zone woodytoys.lab et donc on ne peut pas rediriger le traffic.
+![image](https://github.com/user-attachments/assets/4406225c-fd7c-480b-9507-b96d41682b25)
+
+## Solution
+
+Compléter le fichier de configuration du resolver pour qu'il inclue la zone woodytoys.lab ainsi que sa zone inverse.
+![image](https://github.com/user-attachments/assets/a47b3811-3436-4ee6-b240-57bf5d231e48)
+
+On test la configuration en regardant si nous savons nous connecter à woodytoys.lab depuis un host.
+![image](https://github.com/user-attachments/assets/35cd3252-b7ee-4554-9a05-c35c49a0b0dd)
